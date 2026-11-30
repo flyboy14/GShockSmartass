@@ -45,17 +45,6 @@ data class BottomNavigationItem(
             )
         }
 
-        // "Sport" tab (fork): DW-H5600 heart rate / fitness settings, left of Alarms.
-        if (org.avmedia.gshockapi.WatchInfo.model == org.avmedia.gshockapi.WatchInfo.WatchModel.DW_H5600) {
-            baseItems.add(
-                BottomNavigationItem(
-                    label = "Sport",
-                    icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.DirectionsRun,
-                    route = Screens.Sport.route
-                )
-            )
-        }
-
         baseItems.add(
             BottomNavigationItem(
                 label = Utils.shortenString(
@@ -65,6 +54,17 @@ data class BottomNavigationItem(
                 route = Screens.Alarms.route,
             )
         )
+
+        // "Sport" tab (fork): DW-H5600 heart rate / fitness settings, right of Alarms (user's order).
+        if (org.avmedia.gshockapi.WatchInfo.model == org.avmedia.gshockapi.WatchInfo.WatchModel.DW_H5600) {
+            baseItems.add(
+                BottomNavigationItem(
+                    label = "Sport",
+                    icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.DirectionsRun,
+                    route = Screens.Sport.route
+                )
+            )
+        }
 
         if (watchFeatureManager.isFeatureSupported("actions.reminders")) {
             baseItems.add(

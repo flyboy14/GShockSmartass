@@ -8,7 +8,7 @@ usage:
 Notes (see docs/DW-H5600-DEVELOPMENT.md, "Testing on the phone"):
 - the app opens on the "Ride to unlock" cover: `adb shell input swipe 534 1236 1060 1236 600`
 - a swipe up on a tab whose content is shorter than the screen locks the app again
-- tab bar (1080x2400): y=2232, x = 80 Time, 263 Health, 445 Sport, 630 Alarms, 814 Custom, 998 Settings
+- tab bar (1080x2400): y=2232, x = 80 Time, 263 Analytics, 445 Alarms, 630 Sport, 814 Custom, 998 Settings
 """
 import os, re, subprocess, sys, tempfile
 
