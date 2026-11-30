@@ -43,6 +43,9 @@ fun TimerPicker(
     minutesOnly: Boolean = false,
 ) {
     val maxMinutes = if (minutesOnly) 60 else 59
+    // Wheels (minutesOnly): minutes 0..60, seconds 0..59; 60 minutes pulls the seconds to 00.
+    var wheelMin by remember { mutableStateOf((hours * 60 + minutes).coerceIn(0, 60)) }
+    var wheelSec by remember { mutableStateOf(if (hours * 60 + minutes >= 60) 0 else seconds.coerceIn(0, 59)) }
     var hourInput by remember {
         mutableStateOf(
             TextFieldValue(
@@ -77,7 +80,29 @@ fun TimerPicker(
         },
         text = {
             Column {
-                Row(
+                if (minutesOnly) Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    org.avmedia.gshockGoogleSync.ui.common.WheelPicker(
+                        values = (0..60).map { "%02d".format(it) },
+                        selected = wheelMin,
+                        onSelected = { wheelMin = it; if (it == 60) wheelSec = 0 },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 36.sp),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    org.avmedia.gshockGoogleSync.ui.common.WheelPicker(
+                        values = (0..59).map { "%02d".format(it) },
+                        selected = wheelSec,
+                        onSelected = { wheelSec = if (wheelMin == 60) 0 else it },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
@@ -178,12 +203,13 @@ fun TimerPicker(
                     id = R.string.ok
                 ),
                 onClick = {
+                    if (minutesOnly) { onSubmit(wheelMin / 60, wheelMin % 60, wheelSec); return@AppButton }
                     val m = minuteInput.text.toIntOrNull() ?: 0
                     val s = secondInput.text.toIntOrNull() ?: 0
                     if (minutesOnly) onSubmit(m / 60, m % 60, s)
                     else onSubmit(hourInput.text.toIntOrNull() ?: 0, m, s)
                 },
-                enabled = secondInput.text.toIntOrNull() in 0..59 && minuteInput.text.toIntOrNull() in 0..maxMinutes &&
+                enabled = minutesOnly || secondInput.text.toIntOrNull() in 0..59 && minuteInput.text.toIntOrNull() in 0..maxMinutes &&
                     (minutesOnly || hourInput.text.toIntOrNull() in 0..23) &&
                     // 60:00 is the most: 60 minutes only with 00 seconds
                     !(minutesOnly && minuteInput.text.toIntOrNull() == 60 && (secondInput.text.toIntOrNull() ?: 0) > 0)
