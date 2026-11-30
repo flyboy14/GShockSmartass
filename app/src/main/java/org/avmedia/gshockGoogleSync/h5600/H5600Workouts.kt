@@ -38,6 +38,13 @@ object H5600Workouts {
         Timber.i("Workout stored: ${session.sportName} ${session.startUtcMillis}")
     }
 
+    /** Removes one workout from the phone (the watch has already handed it over; it is not sent again). */
+    fun remove(context: Context, session: WorkoutSession) = synchronized(lock) {
+        val left = load(context).filter { key(it) != key(session) }
+        File(context.filesDir, FILE).writeText(gson.toJson(left))
+        Timber.i("Workout removed: ${session.sportName} ${session.startUtcMillis}")
+    }
+
     /** Workouts on the phone, newest first. */
     fun load(context: Context): List<WorkoutSession> = synchronized(lock) {
         val f = File(context.filesDir, FILE)
