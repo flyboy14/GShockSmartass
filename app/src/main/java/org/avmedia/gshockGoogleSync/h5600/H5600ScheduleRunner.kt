@@ -72,6 +72,31 @@ class H5600ScheduleRunner @Inject constructor(
         }
     }
 
+    init {
+        // The library's DW-H5600 connection setup (upstream's H5600Protocol) does the connect-time
+        // 0x39 exchange and then asks for the time write, on every connection and whenever the
+        // watch asks for a time update (39 02). Ours goes there: weather + location + time offsets.
+        org.avmedia.gshockapi.casio.ConnectionSetup.timeWriter = { background("time sync on connect") { connectTimeSync() } }
+    }
+
+    /**
+     * The connection setup's time write: a fresh location, the weather when it is stale (so this one
+     * sync carries it), then the full time sync with the location (DST, cities, location, time).
+     */
+    private suspend fun connectTimeSync() = mutex.withLock {
+        if (!api.isH5600SettingsSupported()) return@withLock
+        // No Play Services (GrapheneOS): the providers keep no last fix unless someone asks for one.
+        watchCall("location refresh") { LocationProvider.refreshIfStale(context) }
+        if (TempSun.isEnabled(context) && TempSun.isStale(context)) {
+            LocationProvider.getLocation(context)?.let { loc ->
+                watchCall("weather on connect") {
+                    withContext(Dispatchers.IO) { TempSun.fetchTemperature(context, loc.latitude, loc.longitude) }
+                }
+            }
+        }
+        watchCall("loc/time sync on connect") { syncTimeAndLocation() }
+    }
+
     @Volatile private var alarmsQueued = false
 
     private val _alarmsPending = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -260,23 +285,8 @@ class H5600ScheduleRunner @Inject constructor(
     suspend fun onConnected(applySchedule: Boolean) {
         if (!api.isH5600SettingsSupported()) return
         watchState = null // a new connection: read what the watch really has
-        watchCall("0x39 handshake") { withTimeout(15_000) { api.h5600ConnectionHandshake() } }
-        // Smart Sync's connect routine rewrites the home / world-city packets (1D/1E/1F), which makes
-        // the watch drop its sun location -> dashes. One loc/time sync per connection fixes it, and
-        // also counts as this hour's sun re-send. (A time sync would cancel the watch's own
-        // snooze, but the phone does the snoozing, so syncs never have to wait.)
-        // Weather due as well? Fetch it first, so this one sync carries it — instead of a second
-        // full time sync from the weather refresh a few seconds later.
-        // No Play Services (GrapheneOS): the providers keep no last fix unless someone asks for one.
-        watchCall("location refresh") { LocationProvider.refreshIfStale(context) }
-        if (TempSun.isEnabled(context) && TempSun.isStale(context)) {
-            LocationProvider.getLocation(context)?.let { loc ->
-                watchCall("weather on connect") {
-                    withContext(Dispatchers.IO) { TempSun.fetchTemperature(context, loc.latitude, loc.longitude) }
-                }
-            }
-        }
-        watchCall("loc/time sync on connect") { syncTimeAndLocation() }
+        // The 0x39 exchange and the time/location sync are done by the library's connection setup,
+        // which calls connectTimeSync (see init).
         if (applySchedule) applyIfEnabled()
     }
 
