@@ -34,8 +34,8 @@ import javax.inject.Singleton
  *    watch's single sound mode for the alarm due next, switches finished one-time alarms off, and
  *    snoozes: moves a snoozing alarm's slot to its next repeat a minute after each ring, until the
  *    snooze is stopped from the phone (the watch's own snooze is never used);
- *  - sun data: a loc/time sync on connect, weather hourly (not overnight), and a light
- *    location + time refresh every 3 min, day and night ([SyncPacing]) (weather trick: [TempSun]);
+ *  - sun data: a loc/time sync on connect and weather hourly, not overnight ([SyncPacing])
+ *    (weather trick: [TempSun]);
  *  - dynamic watch face ([SunFace]) at the edges of the sunset window.
  * Runs once when the watch connects (before the regular connection actions) and, while it stays
  * connected, each part only when it is due.
@@ -212,27 +212,22 @@ class H5600ScheduleRunner @Inject constructor(
         effectiveLocation()?.let { (lat, lon) -> api.rememberH5600HomeLocation(lat, lon) }
     }
 
-    /**
-     * Full time sync (DST, cities, location). About 1-2 min after one, the watch resets its sun
-     * location by itself -> dashes, even with the location re-sent as the last packet; location +
-     * time sent after that reset hold (tested 2026-11-24). So the next light refresh is pulled in
-     * to [SyncPacing.AFTER_FULL_SYNC_MIN] min after a full sync.
-     */
+    /** Full time sync (DST, cities, location, time). */
     private suspend fun syncTimeAndLocation() {
         rememberLocation()
         withTimeout(20_000) { watchTimeUpdater.updateTime() }
-        lastSunResend = LocalDateTime.now().minusMinutes(SyncPacing.SUN_KEEP_MIN - SyncPacing.AFTER_FULL_SYNC_MIN)
-        wake.trySend(Unit) // the boundary loop re-plans for that refresh
     }
 
-    /** Location + time only (2 packets): the watch recalculates its sun times on the time write. */
+    /**
+     * Location + time only (2 packets): the watch recalculates its sun times on the time write, so
+     * the location must arrive first. The sun "dashes" of 2026-11-16..30 were these two packets
+     * arriving swapped (the library sent each write from its own coroutine); with writes in order
+     * the watch keeps its sun data and no keep-alive is needed.
+     */
     private suspend fun refreshSunLight() {
         rememberLocation()
         withTimeout(15_000) { watchTimeUpdater.refreshSunLight() }
-        lastSunResend = LocalDateTime.now()
     }
-
-    @Volatile private var lastSunResend: LocalDateTime? = null
 
     /**
      * What the watch holds, as last read from it or written to it on this connection: lets a planned
@@ -259,22 +254,6 @@ class H5600ScheduleRunner @Inject constructor(
     /** World city changed: a full sync (the city packets carry it). */
     private suspend fun syncTimeFull() = mutex.withLock {
         if (api.isH5600SettingsSupported()) syncTimeAndLocation()
-    }
-
-    /**
-     * The watch drops its sun location on its own while connected (2026-11-24: dashes within 48 min
-     * of a sync, no reconnect, no write from us) and reading 0x24 back always gives FF, so a drop
-     * cannot be detected. Keep it filled instead: every [SyncPacing.SUN_KEEP_MIN] min, day and
-     * night, a light refresh (location + time, 2 packets) — far cheaper than a full time sync.
-     */
-    private suspend fun keepSunIfDue() {
-        if (!api.isH5600SettingsSupported()) return
-        val last = lastSunResend ?: return // the sync on connect sets it
-        if (LocalDateTime.now().isBefore(SyncPacing.nextSunKeep(last))) return
-        watchCall("sun keep") {
-            refreshSunLight()
-            Timber.i("H5600 sun kept (location + time)")
-        }
     }
 
     /** Called once per connection when the session is Ready. */
@@ -461,7 +440,7 @@ class H5600ScheduleRunner @Inject constructor(
         return ok != null
     }
 
-    /** Weather fetch + full sync hourly (not overnight); light sun keep-alive every 3 min, always. */
+    /** Weather fetch + location/time refresh hourly, not overnight. */
     private suspend fun applyPeriodicLocked(notes: MutableList<String>) {
         // Not while an alarm or a snooze repeat rings; the pass a minute later catches up.
         if (AlarmPool.load(context)?.let { AlarmPool.ringing(it, LocalDateTime.now()) } == true) return
@@ -469,7 +448,6 @@ class H5600ScheduleRunner @Inject constructor(
             watchCall("location refresh", notes) { LocationProvider.refreshIfStale(context) }
             refreshTempSunLocked(force = false)?.let { notes += it }
         }
-        keepSunIfDue()
     }
 
     /** Dynamic sunset-step toggle: Sun data from 4 h before sunset to 10 min after, Steps otherwise. */
@@ -517,7 +495,7 @@ class H5600ScheduleRunner @Inject constructor(
 
     /**
      * For a Ready session: while connected, run each part only when it is due — alarms at alarm
-     * boundaries, the face at sunset-window edges, weather hourly, the sun keep-alive every 3 min —
+     * boundaries, the face at sunset-window edges, weather hourly —
      * instead of re-reading everything on a fixed timer.
      */
     suspend fun applyAtBoundariesWhileConnected(session: Session) = coroutineScope {
@@ -534,8 +512,7 @@ class H5600ScheduleRunner @Inject constructor(
                 // Re-evaluated every round (settings may change); idle re-check every 30 min.
                 val alarmAt = listOfNotNull(pendingAlarm, nextAlarmBoundary(now)).minOrNull()
                 val faceAt = nextFaceSwitch(now)
-                val tickAt = listOfNotNull(TempSun.nextFetch(now), lastSunResend?.let { SyncPacing.nextSunKeep(it) })
-                    .minOf { it }
+                val tickAt = TempSun.nextFetch(now)
                 val next = listOfNotNull(alarmAt, faceAt, tickAt).minOrNull() ?: now.plusMinutes(30)
                 // At least 5 s: a due refresh held back during a ring must not spin the loop.
                 val sleepMs = Duration.between(now, next).toMillis().coerceIn(0L, 30 * 60_000L) + 5_000
