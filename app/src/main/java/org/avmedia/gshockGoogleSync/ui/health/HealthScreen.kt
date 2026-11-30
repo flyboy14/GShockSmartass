@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +45,11 @@ fun HealthScreen() {
     val hasTabs = org.avmedia.gshockapi.WatchInfo.model == org.avmedia.gshockapi.WatchInfo.WatchModel.DW_H5600
     var tabIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(HealthTab.SLEEP.ordinal) }
     val tab = if (hasTabs) HealthTab.entries[tabIndex] else HealthTab.STEPS
+    // Activity: pull down reads the watch's waiting workouts (the LifeLog sync does not carry them).
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var workoutsReading by remember { mutableStateOf(false) }
+    var workoutsStatus by remember { mutableStateOf<String?>(null) }
+    var workoutsKey by remember { mutableStateOf(0) }
 
     GShockSmartSyncTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -65,8 +72,19 @@ fun HealthScreen() {
 
                 // Swipe down to sync with the watch (steps, sleep and workouts come in the same sync).
                 PullToRefreshBox(
-                    isRefreshing = isRefreshing,
-                    onRefresh = { healthViewModel.onAction(HealthAction.PullRefresh) },
+                    isRefreshing = if (tab == HealthTab.ACTIVITY) workoutsReading else isRefreshing,
+                    onRefresh = {
+                        if (tab == HealthTab.ACTIVITY) {
+                            workoutsReading = true
+                            scope.launch {
+                                workoutsStatus = org.avmedia.gshockGoogleSync.h5600.H5600Workouts.readNow()
+                                workoutsKey++
+                                workoutsReading = false
+                            }
+                        } else {
+                            healthViewModel.onAction(HealthAction.PullRefresh)
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                 ) {
                 // Exactly one screen tall: the charts share whatever height is left. The outer
@@ -77,7 +95,8 @@ fun HealthScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(screenHeight)
+                        // Steps share exactly one screen; sleep and the workout list may grow and scroll.
+                        .then(if (tab == HealthTab.STEPS) Modifier.height(screenHeight) else Modifier.heightIn(min = screenHeight))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -100,7 +119,7 @@ fun HealthScreen() {
                         HealthTab.SLEEP -> SleepCard(syncKey = healthState.syncedAt)
                         // Steps card — shows Today, Hourly, and Daily panels all at once
                         HealthTab.STEPS -> StepCounterView(modifier = Modifier.fillMaxWidth().weight(1f))
-                        HealthTab.ACTIVITY -> WorkoutsCard(syncKey = healthState.syncedAt)
+                        HealthTab.ACTIVITY -> WorkoutsCard(syncKey = healthState.syncedAt to workoutsKey, status = workoutsStatus)
                     }
 
                     // Profile button removed: the DW-H5600 does not accept the exercise profile

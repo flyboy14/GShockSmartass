@@ -77,6 +77,8 @@ class H5600ScheduleRunner @Inject constructor(
         // 0x39 exchange and then asks for the time write, on every connection and whenever the
         // watch asks for a time update (39 02). Ours goes there: weather + location + time offsets.
         org.avmedia.gshockapi.casio.ConnectionSetup.timeWriter = { background("time sync on connect") { connectTimeSync() } }
+        // Where downloaded workouts go (without it the library does not download them).
+        H5600Workouts.install(context)
     }
 
     /**
