@@ -78,7 +78,7 @@ fun SleepCard(syncKey: Any?, modifier: Modifier = Modifier) {
             // Pastels for deep / REM / awake (the theme is monochrome), light stays grey (user's choice).
             val stages = listOf(
                 Triple("Deep", n.deepMin, Color(0xFF8FB8F0)),
-                Triple("Light", n.lightMin, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)), // grey, as before
+                Triple("Light", n.lightMin, Color(0xFFC8C8C8)), // light grey
                 Triple("REM", n.remMin, Color(0xFFF2DC8C)),
                 Triple("Awake", n.awakeMin, Color(0xFFE89A9A)),
             )
