@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import org.avmedia.gshockGoogleSync.R
-import org.avmedia.gshockGoogleSync.ui.common.AppButton
 import org.avmedia.gshockGoogleSync.ui.common.AppCard
 
 @Composable
@@ -35,7 +34,6 @@ fun TimerView(
     timeModel: TimeViewModel = hiltViewModel()
 ) {
     val state by timeModel.state.collectAsState()
-    val isTimerModified by timeModel.isTimerModified.collectAsState()
     var showTimerDialog by remember { mutableStateOf(false) }
 
     fun makeLongString(inSeconds: Int): String {
@@ -53,7 +51,9 @@ fun TimerView(
 
     val handleConfirm: (hours: Int, minutes: Int, seconds: Int) -> Unit =
         { hours, minutes, seconds ->
+            // Sent straight away: picking a new time is the confirmation, no separate Send step.
             timeModel.onAction(TimeAction.SetTimer(hours, minutes, seconds))
+            timeModel.onAction(TimeAction.UpdateTimer(hours * 3600 + minutes * 60 + seconds))
             showTimerDialog = false
         }
 
@@ -62,7 +62,7 @@ fun TimerView(
             .fillMaxWidth()
             .wrapContentHeight()
     ) {
-        // One compact row, like Fine Adjustment: Timer · 00:07:00 (tap to change) · Send
+        // One compact row, like Fine Adjustment: Timer · 00:07:00 (tap to change; sent on OK)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -76,11 +76,6 @@ fun TimerView(
             } else TimerTimeView(
                 modifier = Modifier.clickable { showTimerDialog = true },
                 timeText = makeLongString(state.timer)
-            )
-            org.avmedia.gshockGoogleSync.ui.common.AppSmallButton(
-                text = "Send",
-                onClick = { timeModel.onAction(TimeAction.UpdateTimer(state.timer)) },
-                enabled = isTimerModified,
             )
         }
     }
@@ -111,20 +106,6 @@ fun TimerTimeView(modifier: Modifier = Modifier, timeText: String) {
         text = timeText,
         modifier = modifier,
         textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, // tappable, like Fine Adjustment
-    )
-}
-
-@Composable
-fun SendTimerButton(
-    modifier: Modifier = Modifier, onClick: () -> Unit, enabled: Boolean = true,
-) {
-    AppButton(
-        text = stringResource(
-            R.string.send_to_watch
-        ),
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
     )
 }
 
