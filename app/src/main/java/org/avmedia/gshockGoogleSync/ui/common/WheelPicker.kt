@@ -19,7 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,15 +79,29 @@ fun WheelPicker(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth().height(rowHeight * visibleRows),
         ) {
-            items(values.size) { i ->
-                val distance = abs(i - centred)
-                Box(Modifier.fillMaxWidth().height(rowHeight), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = values[i],
-                        fontSize = if (distance == 0) 36.sp else 28.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.alpha(if (distance == 0) 1f else (0.55f - 0.2f * (distance - 1)).coerceAtLeast(0.15f)),
-                    )
+            items(values.size, key = { it }) { i ->
+                // Smooth while scrolling: one font size for every row, and the fade / shrink by the
+                // row's distance from the middle is applied in the draw phase (graphicsLayer reads the
+                // scroll position there), so a scroll frame redraws rows instead of recomposing and
+                // re-measuring their text.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .graphicsLayer {
+                            val info = state.layoutInfo
+                            val item = info.visibleItemsInfo.firstOrNull { it.index == i }
+                            val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                            val rows = if (item == null) half.toFloat()
+                            else (abs(item.offset + item.size / 2f - mid) / rowHeight.toPx()).coerceAtMost(half.toFloat())
+                            val scale = 1f - 0.12f * rows
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = (1f - 0.42f * rows).coerceAtLeast(0.15f)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = values[i], fontSize = 36.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
