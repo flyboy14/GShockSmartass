@@ -47,23 +47,26 @@ class CompanionDeviceCoordinator @Inject constructor(
                                 return@launch
                             }
 
-                            repeat(CONNECTION_ATTEMPTS) { attempt ->
+                            // Like the official app (and upstream): while the watch advertises, retry quickly
+                            // for up to CONNECTION_WINDOW_MS; a refused attempt fails within about 0.1 s. It used
+                            // to give up after 2 attempts 1 s apart, and the watch then stayed disconnected.
+                            val windowEnd = System.currentTimeMillis() + CONNECTION_WINDOW_MS
+                            var attempt = 0
+                            while (System.currentTimeMillis() < windowEnd && !repository.isConnected()) {
+                                attempt++
                                 try {
-                                    Timber.i("$normalizedAddress waitForConnection attempt ${attempt + 1}/$CONNECTION_ATTEMPTS")
+                                    Timber.i("$normalizedAddress connection attempt $attempt")
                                     repository.waitForConnection(normalizedAddress)
                                     return@launch
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (error: Exception) {
-                                    if (attempt == CONNECTION_ATTEMPTS - 1) {
-                                        Timber.e(error, "Connection attempts exhausted for $normalizedAddress")
-                                    } else {
-                                        Timber.w(error, "Connection attempt failed for $normalizedAddress; retrying shortly")
-                                        repository.disconnect()
-                                        delay(CONNECTION_RETRY_DELAY_MS)
-                                    }
+                                    Timber.w("Attempt $attempt refused for $normalizedAddress: ${error.message}")
+                                    repository.disconnect()
+                                    delay(CONNECTION_RETRY_DELAY_MS)
                                 }
                             }
+                            Timber.i("Advertising window closed without a connection for $normalizedAddress")
                         }
                     }
                 },
@@ -226,8 +229,8 @@ class CompanionDeviceCoordinator @Inject constructor(
     }
 
     private companion object {
-        const val CONNECTION_ATTEMPTS = 2
-        const val CONNECTION_RETRY_DELAY_MS = 1_000L
+        const val CONNECTION_WINDOW_MS = 120_000L
+        const val CONNECTION_RETRY_DELAY_MS = 200L
     }
 }
 
