@@ -128,6 +128,7 @@ object H5600Steps {
     fun merge(context: android.content.Context, r: H5600LifeLog.Result, zone: ZoneId): StepCounterData {
         val base = toStepCounterData(r, zone)
         keepRawFrames(context, r)
+        H5600Sleep.merge(context, r)
         val today = base.timestamp?.toLocalDate() ?: java.time.LocalDate.now(zone)
         val cutoff = r.headerTimeUtc.minusDays(KEEP_DAYS).toEpochSecond(ZoneOffset.UTC) / 60
 

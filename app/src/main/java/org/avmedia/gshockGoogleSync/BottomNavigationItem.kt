@@ -3,6 +3,7 @@ package org.avmedia.gshockGoogleSync
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.runtime.Composable
@@ -34,10 +35,11 @@ data class BottomNavigationItem(
         if (watchFeatureManager.isFeatureSupported("time.step_counter")) {
             baseItems.add(
                 BottomNavigationItem(
+                    // Fork: "Analytics" (sleep, steps, activity sub-tabs), 9 letters fit.
                     label = Utils.shortenString(
-                        stringResource(R.string.health), 7
+                        stringResource(R.string.analytics), 9
                     ),
-                    icon = Icons.Outlined.FavoriteBorder,
+                    icon = Icons.Outlined.Analytics,
                     route = Screens.Health.route
                 )
             )

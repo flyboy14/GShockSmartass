@@ -30,21 +30,40 @@ import org.avmedia.gshockGoogleSync.R
 import org.avmedia.gshockGoogleSync.theme.GShockSmartSyncTheme
 import org.avmedia.gshockGoogleSync.ui.common.ScreenTitle
 
+/** Health sub-tabs (DW-H5600): Sleep first and the default, then Steps and Activity (workouts). */
+private enum class HealthTab(val title: String) { SLEEP("Sleep"), STEPS("Steps"), ACTIVITY("Activity") }
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun HealthScreen() {
     val healthViewModel: HealthViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
     val isRefreshing by healthViewModel.isRefreshing.collectAsState()
+    val healthState by healthViewModel.state.collectAsState()
+    // Sleep and workouts come from the DW-H5600 LifeLog; other watches only have steps.
+    val hasTabs = org.avmedia.gshockapi.WatchInfo.model == org.avmedia.gshockapi.WatchInfo.WatchModel.DW_H5600
+    var tabIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(HealthTab.SLEEP.ordinal) }
+    val tab = if (hasTabs) HealthTab.entries[tabIndex] else HealthTab.STEPS
 
     GShockSmartSyncTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize()) {
                 ScreenTitle(
-                    stringResource(id = R.string.health),
+                    stringResource(id = R.string.analytics),
                     Modifier
                 )
+                if (hasTabs) {
+                    androidx.compose.material3.TabRow(selectedTabIndex = tabIndex) {
+                        HealthTab.entries.forEach { t ->
+                            androidx.compose.material3.Tab(
+                                selected = t.ordinal == tabIndex,
+                                onClick = { tabIndex = t.ordinal },
+                                text = { AppText(text = t.title, fontSize = 14.sp) },
+                            )
+                        }
+                    }
+                }
 
-                // Swipe down to re-sync steps from the watch.
+                // Swipe down to sync with the watch (steps, sleep and workouts come in the same sync).
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh = { healthViewModel.onAction(HealthAction.PullRefresh) },
@@ -63,7 +82,6 @@ fun HealthScreen() {
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // "Synced at …" (or "Syncing…" while a pull-to-refresh / fetch runs)
-                    val healthState by healthViewModel.state.collectAsState()
                     AppText(
                         text = when {
                             isRefreshing -> "Syncing with the watch…"
@@ -78,10 +96,12 @@ fun HealthScreen() {
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
 
-                    // Steps card — shows Today, Hourly, and Daily panels all at once
-                    StepCounterView(
-                        modifier = Modifier.fillMaxWidth().weight(1f)
-                    )
+                    when (tab) {
+                        HealthTab.SLEEP -> SleepCard(syncKey = healthState.syncedAt)
+                        // Steps card — shows Today, Hourly, and Daily panels all at once
+                        HealthTab.STEPS -> StepCounterView(modifier = Modifier.fillMaxWidth().weight(1f))
+                        HealthTab.ACTIVITY -> WorkoutsCard(syncKey = healthState.syncedAt)
+                    }
 
                     // Profile button removed: the DW-H5600 does not accept the exercise profile
                     // (0x2D rejected, 0x45 writes dropped; tested 2026-11-17).

@@ -217,5 +217,6 @@
 
     <string name="exercise_profile_read_failed">Couldn\'t read the watch\'s exercise profile. Change not saved.</string>
     <string name="health">Health</string>
+    <string name="analytics">Analytics</string>
     <string name="alarm_send_failed" translatable="false">Couldn\'t save alarms to the watch.</string>
 </resources>
