@@ -106,17 +106,27 @@ Every card has an (i) button with its explanation; the cards themselves show onl
 
 <br clear="right">
 
-### Health
+### Analytics
 
-<img src="docs/screenshots/04_health.png" width="240" align="left" alt="Health tab">
+<img src="docs/screenshots/04_analytics_sleep.png" width="240" align="left" alt="Analytics tab: Sleep">
 
-Steps from the watch's LifeLog, on one screen: **today** (with the goal set on the watch, distance and calories), **hourly** (24 hours, scroll sideways, opens at the current hour), **daily** (the last seven days) and **monthly** (six months).
+Three sub-tabs, **Sleep** first, then **Steps** and **Activity**. All of it comes from the watch's LifeLog in one sync; pull down to sync now.
+
+**Sleep**: when you fell asleep and woke up, how long you slept, a bar split into deep, light, REM and awake, the sleep score, night heart rate, HRV and breathing rate. The arrows step back through older nights. The watch sends each night only once, so the app keeps them on the phone. It records sleep only while heart-rate measurement is on (Sport tab: *Activities + night* or *All day*).
+
+**Activity**: workouts recorded on the watch (coming next).
+
+<br clear="left">
+
+<img src="docs/screenshots/04_health.png" width="240" align="right" alt="Analytics tab: Steps">
+
+**Steps** from the watch's LifeLog, on one screen: **today** (with the goal set on the watch, distance and calories), **hourly** (24 hours, scroll sideways, opens at the current hour), **daily** (the last seven days) and **monthly** (six months).
 
 The watch only ever sends steps the phone has not fetched yet, and cannot send them again. So the app keeps every sync on the phone (5-minute slots and daily totals, merged so nothing counts twice) and draws the charts from that history. Hours and days it has no data for stay empty ("–") rather than showing 0.
 
-A transfer takes a while — the watch sends in small pieces — so the last result shows at once with *Synced at …* while a new sync runs. Pull down to sync now.
+A transfer takes a while — the watch sends in small pieces — so the last result shows at once with *Synced at …* while a new sync runs.
 
-<br clear="left">
+<br clear="right">
 
 ### Sport
 
@@ -159,15 +169,16 @@ Button tone and vibration, auto light, illumination period, power saving — eac
 
 ## Under the hood
 
-The watch stays connected all day (the app repeats the official app's `0x39` handshake), and a scheduler on the phone does the watch's planning:
+The watch stays connected all day. The connection itself is handled the way the official app does it (the library's DW-H5600 connection setup: the `0x39` time exchange, the watch's own "still there?" checks answered, the time sync when the watch asks for one, e.g. after pressing its connect button). Packets go to the watch strictly one after another, in order. A scheduler on the phone does the watch's planning:
 
 - a minute after an alarm or a snooze repeat rings: reload the alarm slots (a snoozing alarm's slot moves to its next repeat), the smart slot and the sound mode, switch finished one-time alarms off
 - at the edges of the sunset window: switch the watch face
 - five minutes before an alarm and after it (or when its snooze is stopped): switch the sound mode to what the alarm needs and back to yours
 - at the start and end of the night: silence the watch, when *Silent at night* is on
 - hourly, except from 00:00 to 06:00: refresh the sun data or the weather (a location and time sync — the watch only recalculates its sun times on a time write)
-- every 10 minutes, day and night, and 3 minutes after every full time sync: remind the watch of its location with just a location and a time packet. About 1-2 minutes after a full sync (the one with the city packets) the watch resets its sun location by itself and shows dashes; there is no way to read whether it still has it. Weather updates and the Sun & weather buttons send only these two packets.
-- on every connection: one location and time sync
+- on a connection, when the watch asks for the time: one location and time sync
+
+The location has to reach the watch before the time: the watch recalculates its sun times on the time write, and a location arriving after it leaves sunrise/sunset as dashes until the next time write. That was the long-hunted "dashes" bug (the packets were sent from separate threads and sometimes swapped).
 
 It wakes itself with exact Android alarms, so this keeps working while the phone dozes overnight. Requests to the watch are shared between screens, retried when the watch does not answer and serialized per setting, so two quick changes cannot undo each other.
 
