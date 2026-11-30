@@ -36,7 +36,11 @@ fun TimerView(
     val state by timeModel.state.collectAsState()
     var showTimerDialog by remember { mutableStateOf(false) }
 
+    // DW-H5600: the watch's timer runs up to 60:00, so minutes and seconds only.
+    val minutesOnly = org.avmedia.gshockapi.WatchInfo.model == org.avmedia.gshockapi.WatchInfo.WatchModel.DW_H5600
+
     fun makeLongString(inSeconds: Int): String {
+        if (minutesOnly) return "%02d:%02d".format(inSeconds / 60, inSeconds % 60)
         val hours = inSeconds / 3600
         val minutesAndSeconds = inSeconds % 3600
         val minutes = minutesAndSeconds / 60
@@ -89,6 +93,7 @@ fun TimerView(
             ) {
                 val (hours, minutes, seconds) = convertSecondsToTime(state.timer)
                 TimerPicker(
+                    minutesOnly = minutesOnly,
                     hours = hours,
                     minutes = minutes,
                     seconds = seconds,

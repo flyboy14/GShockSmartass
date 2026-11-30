@@ -29,14 +29,20 @@ import org.avmedia.gshockGoogleSync.R
 import org.avmedia.gshockGoogleSync.ui.common.AppButton
 
 
+/**
+ * [minutesOnly] (DW-H5600, whose timer runs up to 60:00): no hours field; minutes 0 to 60, seconds
+ * 0 to 59, 60 minutes only with 00 seconds. The result still goes out as hours / minutes / seconds.
+ */
 @Composable
 fun TimerPicker(
     hours: Int,
     minutes: Int,
     seconds: Int,
     onDismiss: () -> Unit,
-    onSubmit: (Int, Int, Int) -> Unit
+    onSubmit: (Int, Int, Int) -> Unit,
+    minutesOnly: Boolean = false,
 ) {
+    val maxMinutes = if (minutesOnly) 60 else 59
     var hourInput by remember {
         mutableStateOf(
             TextFieldValue(
@@ -48,7 +54,7 @@ fun TimerPicker(
     var minuteInput by remember {
         mutableStateOf(
             TextFieldValue(
-                minutes.toString().padStart(2, '0')
+                (if (minutesOnly) (hours * 60 + minutes).coerceAtMost(60) else minutes).toString().padStart(2, '0')
             )
         )
     }
@@ -76,7 +82,7 @@ fun TimerPicker(
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
                     // Hours input
-                    OutlinedTextField(
+                    if (!minutesOnly) OutlinedTextField(
                         value = hourInput,
                         onValueChange = { input ->
                             if (input.text == "" || (input.text.length <= 2 && input.text.all { it.isDigit() } && input.text.toIntOrNull() in 0..23)) {
@@ -97,7 +103,7 @@ fun TimerPicker(
                     )
 
                     // Larger and centered `:` separator
-                    Text(
+                    if (!minutesOnly) Text(
                         text = ":",
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 40.sp),
                         modifier = Modifier
@@ -109,7 +115,7 @@ fun TimerPicker(
                     OutlinedTextField(
                         value = minuteInput,
                         onValueChange = { input ->
-                            if (input.text == "" || (input.text.length <= 2 && input.text.all { it.isDigit() } && input.text.toIntOrNull() in 0..59)) {
+                            if (input.text == "" || (input.text.length <= 2 && input.text.all { it.isDigit() } && input.text.toIntOrNull() in 0..maxMinutes)) {
                                 minuteInput = input.copy(
                                     text = input.text,
                                     selection = TextRange(input.text.length)
@@ -119,7 +125,7 @@ fun TimerPicker(
                         label = { Text(text = "MM") },
                         placeholder = { Text(text = "MM") },
                         singleLine = true,
-                        isError = minuteInput.text.toIntOrNull() !in 0..59,
+                        isError = minuteInput.text.toIntOrNull() !in 0..maxMinutes,
                         modifier = Modifier
                             .weight(1f),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 40.sp),
@@ -172,12 +178,15 @@ fun TimerPicker(
                     id = R.string.ok
                 ),
                 onClick = {
-                    val h = hourInput.text.toIntOrNull() ?: 0
                     val m = minuteInput.text.toIntOrNull() ?: 0
                     val s = secondInput.text.toIntOrNull() ?: 0
-                    onSubmit(h, m, s)
+                    if (minutesOnly) onSubmit(m / 60, m % 60, s)
+                    else onSubmit(hourInput.text.toIntOrNull() ?: 0, m, s)
                 },
-                enabled = secondInput.text.toIntOrNull() in 0..59 && minuteInput.text.toIntOrNull() in 0..59 && hourInput.text.toIntOrNull() in 0..23
+                enabled = secondInput.text.toIntOrNull() in 0..59 && minuteInput.text.toIntOrNull() in 0..maxMinutes &&
+                    (minutesOnly || hourInput.text.toIntOrNull() in 0..23) &&
+                    // 60:00 is the most: 60 minutes only with 00 seconds
+                    !(minutesOnly && minuteInput.text.toIntOrNull() == 60 && (secondInput.text.toIntOrNull() ?: 0) > 0)
             )
         },
     )
