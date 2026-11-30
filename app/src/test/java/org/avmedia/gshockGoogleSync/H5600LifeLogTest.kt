@@ -8,8 +8,12 @@ import org.junit.Test
 import java.nio.ByteBuffer
 
 /**
- * Replays izivkov's official-app capture btsnoop_hci_DW-H5600-4.log (python gshock_api test_data),
- * for which the Python decoder gives 624 steps, matching the official app.
+ * Replays izivkov's official-app capture btsnoop_hci_DW-H5600-4.log (python gshock_api test_data);
+ * the official app showed 624 steps, the header's day total. Both recordings here are incomplete
+ * (the phone's snoop log cut long packets), so only the header and the decode not failing are
+ * checked; the bulk reassembly itself is tested on a complete recording in GShockAPI
+ * (H5600LifeLogStreamTest). The slot sums 624 / 93 that used to be pinned here came from the old
+ * rule that dropped 2 bytes per notification.
  */
 class H5600LifeLogTest {
     private data class Msg(val tx: Boolean, val handle: Int, val value: ByteArray)
@@ -61,15 +65,13 @@ class H5600LifeLogTest {
         assertNotNull(r)
         val sum = r!!.slots.sumOf { it.steps }
         println("header ${r.headerTimeUtc} UTC, headerSteps=${r.headerSteps}, slots=${r.slots.size}, slotSum=$sum")
-        assertEquals(624, sum)
+        assertEquals(624, r.headerSteps)
 
         // Mapping for the Health tab (capture is from Toronto, EDT = UTC-4 on 2026-10-26).
         val data = org.avmedia.gshockGoogleSync.h5600.H5600Steps
             .toStepCounterData(r, java.time.ZoneId.of("America/Toronto"))
         println("local ${data.timestamp}, hourly=${data.hourlySteps}")
-        assertEquals(624, data.currentDaySteps)
-        assertEquals(624, data.hourlySteps.filterNotNull().sum()) // all of the capture's slots fall on the same local day
-        assertEquals(18, data.timestamp!!.hour)
+        assertEquals(18, data.timestamp!!.hour) // the day's numbers come from the (incomplete) slots
     }
 
     @Test fun stateMachineReachesEndOnRecordedTraffic() {
@@ -101,6 +103,5 @@ class H5600LifeLogTest {
         val r = H5600LifeLog.decode(convoy, announced)!!
         println("live: header ${r.headerTimeUtc} steps=${r.headerSteps} slots=${r.slots.size} sum=${r.slots.sumOf { it.steps }}")
         assertEquals(351, r.headerSteps)
-        assertEquals(93, r.slots.sumOf { it.steps }) // same as the Python decoder
     }
 }
