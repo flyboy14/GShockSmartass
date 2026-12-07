@@ -1,6 +1,7 @@
 # Weekly: merge izivkov/CasioGShockSmartSync main into h5600-sound-mode, build against our
 # GShockAPI fork (checked out next to it, as settings.gradle expects ../GShockAPI), run all
 # unit tests, and push the merge only if everything passes. The APK is attached to the run.
+# A conflicting merge is aborted and listed in the run summary (warning, not a failure).
 # Runs an hour after the GShockAPI fork's own sync job.
 name: Sync with upstream + test
 
@@ -39,8 +40,23 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             git log --oneline HEAD..upstream/main
-            git merge --no-edit upstream/main
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            if git merge --no-edit upstream/main; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              # Conflicts need a hand merge: report them, keep the branch as it is, and still build + test it.
+              conflicts=$(git diff --name-only --diff-filter=U)
+              git merge --abort
+              n=$(git rev-list --count HEAD..upstream/main)
+              echo "::warning::Upstream has $n new commits that conflict with h5600-sound-mode; merge by hand. Nothing was pushed."
+              {
+                echo "### Upstream merge needs a hand merge"
+                echo "$n upstream commits not merged ($(git log -1 --format='%h %s' upstream/main)). Conflicting files:"
+                echo '```'
+                echo "$conflicts"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       - uses: actions/setup-java@v4
@@ -48,6 +64,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools   # the default also asks for 'tools', which the SDK no longer has
       - name: Android SDK packages
         run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
       - uses: gradle/actions/setup-gradle@v4
