@@ -96,6 +96,13 @@ object H5600Steps {
         }
     }
 
+    /** Stored 5-minute step slots: epoch minute (UTC) to steps, the last [KEEP_DAYS] days. */
+    fun storedSlots(context: android.content.Context): Map<Long, Int> =
+        loadMap(context, KEY_SLOTS).mapNotNull { (k, v) -> k.toLongOrNull()?.let { it to v } }.toMap()
+
+    /** Stored daily step totals, "yyyy-MM-dd" to steps. */
+    fun storedDays(context: android.content.Context): Map<String, Int> = loadMap(context, KEY_DAYS)
+
     private fun loadMap(context: android.content.Context, key: String): MutableMap<String, Int> =
         runCatching {
             val o = org.json.JSONObject(H5600Prefs.get(context).getString(key, null) ?: "{}")
@@ -152,6 +159,7 @@ object H5600Steps {
         val hourly = (0..(base.timestamp?.hour ?: 23)).map { perHour[it] }
         val history = (HISTORY_DAYS downTo 1).map { days[today.minusDays(it.toLong()).toString()] } // null = no data
         timber.log.Timber.i("H5600 steps merged: ${slots.size} stored slots, days=$days")
+        HealthConnectBridge.onLifeLog(context, r)
         return base.copy(hourlySteps = hourly, hourlyByHour = hourly, dailyHistory = history)
     }
 

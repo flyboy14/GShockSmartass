@@ -25,6 +25,7 @@ object H5600Workouts {
         H5600WorkoutIO.sink = { session ->
             runCatching { add(app, session) }
                 .onFailure { Timber.e(it, "Workout not stored") }
+                .onSuccess { HealthConnectBridge.onWorkout(app, session) }
                 .isSuccess
         }
     }

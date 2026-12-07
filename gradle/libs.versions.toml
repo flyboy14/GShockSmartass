@@ -1,4 +1,8 @@
 [versions]
+# ExcuseMi/smartsync-plugins through JitPack, by commit (the same pin as upstream): healthconnect 0.1.1, plugin-api 0.1.0.
+smartsyncPluginApi = "ee85cc3c6d"
+smartsyncHealthconnect = "ee85cc3c6d"
+healthConnect = "1.1.0"
 agp = "9.3.3"
 kotlin = "2.4.10"
 coreKtx = "1.19.1"
@@ -36,6 +40,9 @@ exifinterface = "1.4.2"
 transportApi = "5.0.0"
 
 [libraries]
+smartsync-plugin-api = { module = "com.github.ExcuseMi.smartsync-plugins:plugin-api", version.ref = "smartsyncPluginApi" }
+smartsync-plugin-healthconnect = { module = "com.github.ExcuseMi.smartsync-plugins:healthconnect", version.ref = "smartsyncHealthconnect" }
+health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-material-icons-core = { module = "androidx.compose.material:material-icons-core" }
 androidx-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }

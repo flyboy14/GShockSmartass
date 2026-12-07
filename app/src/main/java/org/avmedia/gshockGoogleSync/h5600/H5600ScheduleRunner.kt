@@ -79,6 +79,8 @@ class H5600ScheduleRunner @Inject constructor(
         org.avmedia.gshockapi.casio.ConnectionSetup.timeWriter = { background("time sync on connect") { connectTimeSync() } }
         // Where downloaded workouts go (without it the library does not download them).
         H5600Workouts.install(context)
+        // Health Connect (off until turned on in Settings).
+        HealthConnectBridge.init(context)
     }
 
     /**

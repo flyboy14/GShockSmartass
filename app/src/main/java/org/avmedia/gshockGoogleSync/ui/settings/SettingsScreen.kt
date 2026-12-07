@@ -79,6 +79,7 @@ fun SettingsList() {
             Font(settingsViewModel::onSettingUpdated)
         }
         org.avmedia.gshockGoogleSync.h5600.H5600SettingsCards()
+        org.avmedia.gshockGoogleSync.h5600.HealthConnectCard()
         // Time adjustment card removed: on the DW-H5600 it only held Fine Adjustment, now on the Time tab.
         // Start screen greeting and "What are we riding?" are at the bottom of the Custom tab.
         DisconnectCard(onDisconnect = settingsViewModel::disconnectWatch)

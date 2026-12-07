@@ -104,6 +104,10 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.adhan2)
     implementation(libs.gson)
+    // Health Connect: ExcuseMi's plugin (smartsync-plugins, JitPack) run by h5600/HealthConnectBridge.
+    implementation(libs.smartsync.plugin.api)
+    implementation(libs.smartsync.plugin.healthconnect)
+    implementation(libs.health.connect)
     implementation(libs.rrule)
     implementation (libs.timber)
     implementation(libs.sunrisesunsetcalculator)
