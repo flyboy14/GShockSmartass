@@ -74,12 +74,11 @@ android {
         disable 'TypographyFractions', 'TypographyQuotes', 'MissingTranslation'
     }
 
-    // Fork: we share upstream's applicationId, so Google Play treats this build as
-    // its own app and offers to "update" it. Keep our versionCode far above any
-    // upstream release so Play never sees a newer one. Kept apart from the
-    // upstream versionCode line so upstream syncs merge cleanly.
+    // Fork: our own application id, so Google Play no longer treats this build as
+    // its "Bluetooth Watch Smart Sync" listing and the two can be installed side by
+    // side. Kept apart from upstream's applicationId line so syncs merge cleanly.
     defaultConfig {
-        versionCode = 100_000_000 + versionCode
+        applicationIdSuffix = ".smartass"
     }
 }
 
