@@ -189,20 +189,11 @@ fun hhmm(time: Pair<Int, Int>): String = "%02d:%02d".format(time.first, time.sec
 /** Rows that open the Watch face, Tide, Watch health, Notification and Activity settings screens; each row shows when asked (the DW-H5600 only). */
 @Composable
 fun WatchHealthLinks(
-    onOpenWatchFace: () -> Unit,
     onOpenWatchHealth: () -> Unit,
     onOpenNotifications: () -> Unit = {},
-    onOpenWorkouts: () -> Unit = {},
-    onOpenTide: () -> Unit = {},
-    showWatchFace: Boolean = true,
-    showTide: Boolean = true,
     showWatchHealth: Boolean = true,
     showNotifications: Boolean = true,
-    showWorkouts: Boolean = true,
 ) {
-    if (showWatchFace) ValueRow(title = "Watch face", value = ">", onClick = onOpenWatchFace)
-    if (showTide) ValueRow(title = "Tide", value = ">", onClick = onOpenTide)
     if (showWatchHealth) ValueRow(title = "Watch health settings", value = ">", onClick = onOpenWatchHealth)
     if (showNotifications) ValueRow(title = "Notification settings", value = ">", onClick = onOpenNotifications)
-    if (showWorkouts) ValueRow(title = "Activity settings", value = ">", onClick = onOpenWorkouts)
 }

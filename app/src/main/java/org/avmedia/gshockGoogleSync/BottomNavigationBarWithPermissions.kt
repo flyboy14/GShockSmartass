@@ -47,10 +47,6 @@ import org.avmedia.gshockGoogleSync.ui.health.HealthScreen
 import org.avmedia.gshockGoogleSync.ui.settings.SettingsScreen
 import org.avmedia.gshockGoogleSync.ui.time.TimeScreen
 import org.avmedia.gshockGoogleSync.ui.watchhealth.NotificationSettingsScreen
-import org.avmedia.gshockGoogleSync.ui.watchhealth.TideScreen
-import org.avmedia.gshockGoogleSync.ui.watchhealth.WatchFaceScreen
-import org.avmedia.gshockGoogleSync.ui.watchhealth.WorkoutActivityScreen
-import org.avmedia.gshockGoogleSync.ui.watchhealth.WorkoutSettingsListScreen
 import org.avmedia.gshockGoogleSync.ui.watchhealth.WatchHealthSettingsScreen
 import org.avmedia.gshockapi.ProgressEvents
 import org.avmedia.gshockapi.EventAction
@@ -255,53 +251,15 @@ fun BottomNavigationBarWithPermissions(
             }
             composable(Screens.Settings.route) {
                 SettingsScreen(
-                    onOpenPlugins = { navController.navigate(Screens.Plugins.route) },
-                    onOpenAbout = { navController.navigate(Screens.About.route) },
-                    onOpenWatchFace = { navController.navigate(Screens.WatchFace.route) },
                     onOpenWatchHealth = { navController.navigate(Screens.WatchHealth.route) },
                     onOpenNotifications = { navController.navigate(Screens.NotificationSettings.route) },
-                    onOpenWorkouts = { navController.navigate(Screens.WorkoutSettings.route) },
-                    onOpenTide = { navController.navigate(Screens.Tide.route) },
                 )
-            }
-            composable(Screens.Plugins.route) {
-                org.avmedia.gshockGoogleSync.plugins.PluginsScreen(onBack = { navController.popBackStack() }, onOpenPlugin = openPluginFromSettings)
-            }
-            composable(Screens.About.route) {
-                org.avmedia.gshockGoogleSync.ui.settings.AboutScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenAppLog = { navController.navigate(Screens.AppLog.route) },
-                )
-            }
-            composable(Screens.WatchFace.route) {
-                WatchFaceScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screens.AppLog.route) {
-                org.avmedia.gshockGoogleSync.ui.settings.AppLogScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screens.Tide.route) {
-                TideScreen(onBack = { navController.popBackStack() })
             }
             composable(Screens.WatchHealth.route) {
                 WatchHealthSettingsScreen(onBack = { navController.popBackStack() })
             }
             composable(Screens.NotificationSettings.route) {
                 NotificationSettingsScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screens.WorkoutSettings.route) {
-                WorkoutSettingsListScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpen = { navController.navigate(Screens.WorkoutActivity.route(it)) },
-                )
-            }
-            composable(
-                Screens.WorkoutActivity.route,
-                arguments = listOf(androidx.navigation.navArgument("activity") { type = androidx.navigation.NavType.IntType }),
-            ) { entry ->
-                WorkoutActivityScreen(
-                    activity = entry.arguments?.getInt("activity") ?: 0,
-                    onBack = { navController.popBackStack() },
-                )
             }
         }
     }

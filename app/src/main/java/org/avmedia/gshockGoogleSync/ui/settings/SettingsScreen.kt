@@ -40,13 +40,8 @@ import org.avmedia.gshockGoogleSync.utils.Utils
 @SuppressLint("MutableCollectionMutableState")
 @Composable
 fun SettingsScreen(
-    onOpenPlugins: () -> Unit = {},
-    onOpenAbout: () -> Unit = {},
-    onOpenWatchFace: () -> Unit = {},
     onOpenWatchHealth: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
-    onOpenWorkouts: () -> Unit = {},
-    onOpenTide: () -> Unit = {},
 ) {
     GShockSmartSyncTheme {
         Surface(
@@ -62,9 +57,8 @@ fun SettingsScreen(
                         .padding(0.dp)
                         .fillMaxWidth()
                 ) {
-                    SettingsList(onOpenWatchFace, onOpenWatchHealth, onOpenNotifications, onOpenWorkouts, onOpenTide)
-                    // Fork: no Plugins or About rows (Health Connect has its own card above).
-                    // SettingsBottomLinks(onOpenPlugins = onOpenPlugins, onOpenAbout = onOpenAbout)
+                    // Fork: no Plugins or About screens (Health Connect has its own card).
+                    SettingsList(onOpenWatchHealth, onOpenNotifications)
                 }
                 // "Send to watch" removed: each change is applied right away (SettingsViewModel.scheduleApply).
             }
@@ -74,24 +68,19 @@ fun SettingsScreen(
 
 @Composable
 fun SettingsList(
-    onOpenWatchFace: () -> Unit = {},
     onOpenWatchHealth: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
-    onOpenWorkouts: () -> Unit = {},
-    onOpenTide: () -> Unit = {},
 ) {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
 
     Column {
-        // The watch face and the health settings of the DW-H5600 family open from the top of Settings.
+        // The health and notification settings of the DW-H5600 family open from the top of Settings.
+        // Fork: no watch face (the Custom tab sets it), tide or activity settings.
         WatchInfoH5600Features.registry.let { h5600 ->
             WatchHealthLinks(
-                onOpenWatchFace, onOpenWatchHealth, onOpenNotifications, onOpenWorkouts, onOpenTide,
-                showWatchFace = false, // fork: the face is set by the Custom tab (sun / steps switch)
-                showTide = false,
+                onOpenWatchHealth, onOpenNotifications,
                 showWatchHealth = h5600.isAvailable(H5600Feature.WATCH_HEALTH_SETTINGS),
                 showNotifications = h5600.isAvailable(H5600Feature.NOTIFICATION_SETTINGS),
-                showWorkouts = false, // fork: no activity settings
             )
         }
         // DW-H5600 card moved to its own "Custom" tab.
