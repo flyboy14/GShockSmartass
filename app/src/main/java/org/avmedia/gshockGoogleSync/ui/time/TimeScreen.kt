@@ -29,7 +29,10 @@ import org.avmedia.gshockGoogleSync.ui.common.ScreenTitle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimeScreen(timeViewModel: TimeViewModel = hiltViewModel()) {
+fun TimeScreen(
+    @Suppress("UNUSED_PARAMETER") onOpenWatchList: () -> Unit = {},
+    timeViewModel: TimeViewModel = hiltViewModel(),
+) {
     val timeFormatViewModel: TimeFormatViewModel = hiltViewModel()
     val isRefreshing by timeViewModel.isRefreshing.collectAsState()
     val timeState by timeViewModel.state.collectAsState()

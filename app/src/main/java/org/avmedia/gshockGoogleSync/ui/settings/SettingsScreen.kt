@@ -32,11 +32,22 @@ import org.avmedia.gshockGoogleSync.ui.common.ButtonsRow
 import org.avmedia.gshockGoogleSync.ui.common.InfoButton
 import org.avmedia.gshockGoogleSync.ui.common.ScreenTitle
 import org.avmedia.gshockGoogleSync.ui.common.WatchFeature
+import org.avmedia.gshockGoogleSync.h5600.H5600Feature
+import org.avmedia.gshockGoogleSync.watch.WatchInfoH5600Features
+import org.avmedia.gshockGoogleSync.ui.watchhealth.WatchHealthLinks
 import org.avmedia.gshockGoogleSync.utils.Utils
 
 @SuppressLint("MutableCollectionMutableState")
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(
+    onOpenPlugins: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
+    onOpenWatchFace: () -> Unit = {},
+    onOpenWatchHealth: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
+    onOpenWorkouts: () -> Unit = {},
+    onOpenTide: () -> Unit = {},
+) {
     GShockSmartSyncTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -51,7 +62,9 @@ fun SettingsScreen() {
                         .padding(0.dp)
                         .fillMaxWidth()
                 ) {
-                    SettingsList()
+                    SettingsList(onOpenWatchFace, onOpenWatchHealth, onOpenNotifications, onOpenWorkouts, onOpenTide)
+                    // Last: one Plugins row (its own screen lists them), then About.
+                    SettingsBottomLinks(onOpenPlugins = onOpenPlugins, onOpenAbout = onOpenAbout)
                 }
                 // "Send to watch" removed: each change is applied right away (SettingsViewModel.scheduleApply).
             }
@@ -60,10 +73,27 @@ fun SettingsScreen() {
 }
 
 @Composable
-fun SettingsList() {
+fun SettingsList(
+    onOpenWatchFace: () -> Unit = {},
+    onOpenWatchHealth: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
+    onOpenWorkouts: () -> Unit = {},
+    onOpenTide: () -> Unit = {},
+) {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
 
     Column {
+        // The watch face and the health settings of the DW-H5600 family open from the top of Settings.
+        WatchInfoH5600Features.registry.let { h5600 ->
+            WatchHealthLinks(
+                onOpenWatchFace, onOpenWatchHealth, onOpenNotifications, onOpenWorkouts, onOpenTide,
+                showWatchFace = h5600.isAvailable(H5600Feature.WATCH_FACE),
+                showTide = h5600.isAvailable(H5600Feature.TIDE),
+                showWatchHealth = h5600.isAvailable(H5600Feature.WATCH_HEALTH_SETTINGS),
+                showNotifications = h5600.isAvailable(H5600Feature.NOTIFICATION_SETTINGS),
+                showWorkouts = h5600.isAvailable(H5600Feature.WORKOUT_SETTINGS),
+            )
+        }
         // DW-H5600 card moved to its own "Custom" tab.
         // Locale card removed: on the DW-H5600 it only held the time format, now on the Time tab.
         WatchFeature(id = "operation_tone_card") {

@@ -9,8 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -18,8 +16,6 @@ import androidx.compose.ui.unit.dp
 import org.avmedia.gshockGoogleSync.ActionContainer
 import org.avmedia.gshockGoogleSync.R
 import org.avmedia.gshockGoogleSync.theme.GShockSmartSyncTheme
-import org.avmedia.gshockGoogleSync.ui.common.ButtonData
-import org.avmedia.gshockGoogleSync.ui.common.ButtonsRow
 import org.avmedia.gshockGoogleSync.ui.common.ItemList
 import org.avmedia.gshockGoogleSync.ui.common.LocalWatchFeatureManager
 import org.avmedia.gshockGoogleSync.ui.common.ScreenTitle
@@ -27,10 +23,10 @@ import org.avmedia.gshockGoogleSync.ui.common.ScreenTitle
 @Composable
 fun ActionsScreen(
     modifier: Modifier = Modifier,
+    onOpenPluginSetup: (String) -> Unit = {},
     actionsViewModel: ActionsViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
+    pluginRows: @Composable () -> Unit = { org.avmedia.gshockGoogleSync.plugins.PluginActionRows(onOpenPluginSetup) },
 ) {
-    val isModified by actionsViewModel.isModified.collectAsState()
-
     GShockSmartSyncTheme {
         Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -40,19 +36,9 @@ fun ActionsScreen(
                 )
 
                 ActionsContent(
-                    modifier = Modifier.weight(1f),
-                    actionsViewModel = actionsViewModel
-                )
-
-                ButtonsRow(
-                    buttons = listOf(
-                        ButtonData(
-                            text = stringResource(id = R.string.save),
-                            onClick = actionsViewModel::save,
-                            enabled = isModified
-                        )
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxSize(),
+                    actionsViewModel = actionsViewModel,
+                    pluginRows = pluginRows,
                 )
             }
         }
@@ -60,18 +46,25 @@ fun ActionsScreen(
 }
 
 @Composable
-private fun ActionsContent(modifier: Modifier = Modifier, actionsViewModel: ActionsViewModel) {
+private fun ActionsContent(
+    modifier: Modifier = Modifier,
+    actionsViewModel: ActionsViewModel,
+    pluginRows: @Composable () -> Unit,
+) {
     Column(
         modifier =
             modifier
                 .verticalScroll(rememberScrollState())
-                .padding(0.dp)
+                .padding(bottom = 16.dp)
                 .fillMaxWidth()
-    ) { ItemList(items = createActionItems(actionsViewModel)) }
+    ) { ItemList(items = createActionItems(actionsViewModel, pluginRows)) }
 }
 
 @Composable
-private fun createActionItems(actionsViewModel: ActionsViewModel): List<Any> {
+private fun createActionItems(
+    actionsViewModel: ActionsViewModel,
+    pluginRows: @Composable () -> Unit,
+): List<Any> {
     val watchFeatureManager = LocalWatchFeatureManager.current
 
     return listOfNotNull(
@@ -115,6 +108,7 @@ private fun createActionItems(actionsViewModel: ActionsViewModel): List<Any> {
             R.string.set_prayer_alarms, R.drawable.prayer_times, actionsViewModel,
             infoRes = R.string.prayer_times_info
         ),
+        pluginRows(),
         SeparatorView(),
         PhoneView(actionsViewModel)
     )

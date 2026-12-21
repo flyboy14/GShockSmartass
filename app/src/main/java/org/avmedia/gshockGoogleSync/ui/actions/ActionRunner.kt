@@ -27,6 +27,7 @@ class ActionRunner @Inject constructor(
     private val sessionManager: SessionManager,
     private val actionContainer: ActionContainer,
     private val h5600ScheduleRunner: org.avmedia.gshockGoogleSync.h5600.H5600ScheduleRunner,
+    private val pluginHub: org.avmedia.gshockGoogleSync.plugins.PluginHub,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var findPhoneEndedSubscription: AutoCloseable? = null
@@ -72,6 +73,9 @@ class ActionRunner @Inject constructor(
         // the regular actions may end the connection (e.g. after an automatic time sync).
         // No-op for other watches.
         h5600ScheduleRunner.onConnected(applySchedule = state.button != null)
+
+        // The plugins (Home Assistant, ...) get the watch values after each connection.
+        pluginHub.onSync()
 
         // DW-H5600: the scheduler above already did the connect work (time sync and the alarm slots).
         // The stock connect actions would sync the time again regardless, and their prayer alarms

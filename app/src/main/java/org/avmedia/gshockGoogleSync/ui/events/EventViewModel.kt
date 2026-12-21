@@ -1,7 +1,6 @@
 package org.avmedia.gshockGoogleSync.ui.events
 
 import android.content.Context
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,7 +15,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.avmedia.gshockGoogleSync.data.repository.GShockRepository
+import org.avmedia.gshockGoogleSync.di.GShockRepository
 import org.avmedia.gshockGoogleSync.scratchpad.EventStorage
 import org.avmedia.gshockGoogleSync.ActionContainer
 import org.avmedia.gshockGoogleSync.session.ChangeTracker
@@ -49,6 +48,9 @@ class EventViewModel @Inject constructor(
     /** True while the reminders differ from what is on the watch. */
     val isModified: StateFlow<Boolean> = sessionManager.isPendingSaveFlow(ComponentId.EVENTS)
         .stateIn(viewModelScope, SharingStarted.Eagerly, sessionManager.isPendingSave(ComponentId.EVENTS))
+
+    private val _isSending = MutableStateFlow(false)
+    val isSending: StateFlow<Boolean> = _isSending
 
     private val _isManualMode = MutableStateFlow(eventStorage.isManualMode())
     val isManualMode: StateFlow<Boolean> = _isManualMode
@@ -211,17 +213,24 @@ class EventViewModel @Inject constructor(
 
     fun sendEventsToWatch() {
         viewModelScope.launch {
+            if (_isSending.value) return@launch
+
             val setEventsAction =
                 actionContainer.getAction(ActionContainer.SetEventsAction::class.java)
             if (!setEventsAction.shouldRun(ActionContainer.RunEnvironment.DIRECT_INVOCATION)) {
                 return@launch
             }
-            // Disable the Send button right away; it is re-enabled below only if the send fails.
-            val sent = _events.value
-            val previousBaseline = changes.baseline()
-            changes.setBaseline(sent, sent)
-            if (!setEventsAction.runWithEvents(appContext, sent)) {
-                changes.setBaseline(previousBaseline, _events.value)
+            _isSending.value = true
+            try {
+                // Disable the Send button right away; it is re-enabled below only if the send fails.
+                val sent = _events.value
+                val previousBaseline = changes.baseline()
+                changes.setBaseline(sent, sent)
+                if (!setEventsAction.runWithEvents(appContext, sent)) {
+                    changes.setBaseline(previousBaseline, _events.value)
+                }
+            } finally {
+                _isSending.value = false
             }
         }
     }

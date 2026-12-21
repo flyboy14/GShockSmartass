@@ -1,22 +1,33 @@
 package org.avmedia.gshockGoogleSync
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import org.avmedia.gshockGoogleSync.session.ConnectionButton
 import org.avmedia.gshockGoogleSync.ui.others.CoverScreen
+import org.avmedia.gshockGoogleSync.session.LinkState
+import org.avmedia.gshockGoogleSync.ui.common.AppConnectionSpinner
 import org.avmedia.gshockGoogleSync.ui.others.PreConnectionScreen
 import org.avmedia.gshockGoogleSync.ui.others.RunActionsScreen
 import org.avmedia.gshockGoogleSync.ui.others.RunFindPhoneScreen
+import org.avmedia.gshockGoogleSync.plugins.PluginScreen
 
 @Composable
 fun AppNavigationHost(
@@ -32,11 +43,9 @@ fun AppNavigationHost(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(contentPadding)
-    ) {
+    val sessionState by viewModel.sessionState.collectAsState()
+
+    LinkBarLayout(sessionState.link, Modifier.fillMaxSize().padding(contentPadding)) {
         val coverLocked by org.avmedia.gshockGoogleSync.ui.others.CoverLock.locked.collectAsState()
         val startPeek by org.avmedia.gshockGoogleSync.ui.others.StartScreenPeek.shown.collectAsState()
         // A disconnect ends the peek: otherwise it could hide the real start screen / a reconnect.
@@ -67,30 +76,89 @@ fun AppNavigationHost(
                 isConnected = viewModel.repository.isConnected(),
             )
         } else when (state.screen) {
-            AppScreen.INITIAL, AppScreen.PRE_CONNECTION -> PreConnectionScreen()
+            AppScreen.INITIAL, AppScreen.PRE_CONNECTION, AppScreen.ERROR -> Box(Modifier.fillMaxSize()) {
+                PreConnectionScreen()
+                AppConnectionSpinner(
+                    visible = state.showConnectionSpinner,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
             AppScreen.CONTENT_SELECTOR -> ContentSelector(viewModel)
-            AppScreen.MAIN_NAVIGATION ->
-                BottomNavigationBarWithPermissions(repository = viewModel.repository)
+            AppScreen.MAIN_NAVIGATION -> MainScreens(viewModel)
             AppScreen.RUN_ACTIONS -> RunActionsScreen()
-            AppScreen.ERROR -> PreConnectionScreen()
+            AppScreen.PLUGIN -> {
+                val id by viewModel.openPlugin.collectAsState()
+                androidx.activity.compose.BackHandler(onBack = viewModel::closePlugin)
+                id?.let { PluginScreen(it, onBack = viewModel::closePlugin) }
+            }
+            AppScreen.WATCH_LIST -> {
+                // No Back button: the back gesture, or a tap on the connected watch's card, returns to its screens.
+                androidx.activity.compose.BackHandler(onBack = viewModel::closeWatchList)
+                PreConnectionScreen(watchSwitch = viewModel.watchSwitch)
+            }
         }
     }
 }
 
 @Composable
+private fun MainScreens(viewModel: AppNavigationViewModel) =
+    BottomNavigationBarWithPermissions(
+        repository = viewModel.repository,
+        onOpenPlugin = viewModel::openPlugin,
+        onOpenWatchList = viewModel::openWatchList,
+        keepsLink = viewModel::keepsLink,
+    )
+
+/**
+ * The screen with the link bar on top while the watch's link is away. The bar is its own row and pushes the
+ * screen down (it takes the status bar inset), so it never covers the screen's title.
+ */
+@Composable
+internal fun LinkBarLayout(link: LinkState, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier = modifier) {
+        LinkBar(link, Modifier.align(Alignment.CenterHorizontally))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .then(if (link != LinkState.UP) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+        ) { content() }
+    }
+}
+
+@Composable
 private fun ContentSelector(viewModel: AppNavigationViewModel) {
-    val repository = viewModel.repository
     val sessionState by viewModel.sessionState.collectAsState()
     when (sessionState.button) {
         ConnectionButton.ALWAYS_CONNECTED -> {
             CoverScreen(
                 onUnlock = viewModel::showMainNavigation,
-                isConnected = repository.isConnected()
+                isConnected = viewModel.repository.isConnected()
             )
         }
 
         ConnectionButton.FROM_ACTION, ConnectionButton.AUTOMATIC_SYNC -> RunActionsScreen()
         ConnectionButton.FIND -> RunFindPhoneScreen()
-        ConnectionButton.NORMAL, null -> BottomNavigationBarWithPermissions(repository = repository)
+        ConnectionButton.NORMAL, null -> MainScreens(viewModel)
+    }
+}
+
+/** A small bar while the watch's link is away: the screen and its data stay as they are. */
+@Composable
+internal fun LinkBar(link: LinkState, modifier: Modifier = Modifier) {
+    if (link == LinkState.UP) return
+    androidx.compose.material3.Surface(
+        // Edge to edge: below the status bar, not under it.
+        modifier = modifier.statusBarsPadding(),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp),
+    ) {
+        androidx.compose.material3.Text(
+            text = androidx.compose.ui.res.stringResource(
+                if (link == LinkState.RECONNECTING) R.string.link_reconnecting else R.string.link_lost
+            ),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+        )
     }
 }

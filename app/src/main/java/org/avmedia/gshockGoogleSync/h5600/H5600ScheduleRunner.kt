@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import org.avmedia.gshockGoogleSync.data.repository.GShockRepository
+import org.avmedia.gshockGoogleSync.di.GShockRepository
 import org.avmedia.gshockGoogleSync.session.Session
 import org.avmedia.gshockGoogleSync.services.LocationProvider
 import org.avmedia.gshockGoogleSync.session.SessionPhase
@@ -76,7 +76,10 @@ class H5600ScheduleRunner @Inject constructor(
         // The library's DW-H5600 connection setup (upstream's H5600Protocol) does the connect-time
         // 0x39 exchange and then asks for the time write, on every connection and whenever the
         // watch asks for a time update (39 02). Ours goes there: weather + location + time offsets.
-        org.avmedia.gshockapi.casio.ConnectionSetup.timeWriter = { background("time sync on connect") { connectTimeSync() } }
+        org.avmedia.gshockapi.casio.ConnectionSetup.timeWriter = { then ->
+            // then: the setup's 0x28 read after the time, once our sync (24 before 09) ended.
+            background("time sync on connect") { try { connectTimeSync() } finally { then() } }
+        }
         // Where downloaded workouts go (without it the library does not download them).
         H5600Workouts.install(context)
         // Health Connect (off until turned on in Settings).

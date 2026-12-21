@@ -13,7 +13,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.avmedia.gshockGoogleSync.data.repository.GShockRepository
+import kotlinx.coroutines.sync.Mutex
+import org.avmedia.gshockGoogleSync.session.BackgroundConnection
+import kotlinx.coroutines.sync.withLock
+import org.avmedia.gshockGoogleSync.di.GShockRepository
 import org.avmedia.gshockGoogleSync.utils.LocalDataStorage
 import org.avmedia.gshockapi.EventAction
 import org.avmedia.gshockapi.ProgressEvents
@@ -24,10 +27,15 @@ import javax.inject.Singleton
 @Singleton
 class CompanionDeviceCoordinator @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val repository: GShockRepository
+    private val repository: GShockRepository,
+    private val backgroundHealthRead: org.avmedia.gshockGoogleSync.session.BackgroundHealthRead
 ) {
     private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeScanAddresses: Set<String>? = null
+    private val localStorageCleanupMutex = Mutex()
+
+    /** Addresses with an attempt loop running: a second request for the same watch joins the first. */
+    private val connecting = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     init {
         ProgressEvents.subscribe(
@@ -39,34 +47,14 @@ class CompanionDeviceCoordinator @Inject constructor(
                     } else {
                         val normalizedAddress = address.uppercase()
                         Timber.i("Device appeared: $normalizedAddress")
-                        coordinatorScope.launch {
-                            Timber.i("Stopping foreground BLE discovery before connecting to $normalizedAddress")
-                            repository.stopScan()
-                            if (repository.isConnected()) {
-                                Timber.i("Device already connected. Skipping wait.")
-                                return@launch
-                            }
-
-                            // Like the official app (and upstream): while the watch advertises, retry quickly
-                            // for up to CONNECTION_WINDOW_MS; a refused attempt fails within about 0.1 s. It used
-                            // to give up after 2 attempts 1 s apart, and the watch then stayed disconnected.
-                            val windowEnd = System.currentTimeMillis() + CONNECTION_WINDOW_MS
-                            var attempt = 0
-                            while (System.currentTimeMillis() < windowEnd && !repository.isConnected()) {
-                                attempt++
-                                try {
-                                    Timber.i("$normalizedAddress connection attempt $attempt")
-                                    repository.waitForConnection(normalizedAddress)
-                                    return@launch
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    Timber.w("Attempt $attempt refused for $normalizedAddress: ${error.message}")
-                                    repository.disconnect()
-                                    delay(CONNECTION_RETRY_DELAY_MS)
-                                }
-                            }
-                            Timber.i("Advertising window closed without a connection for $normalizedAddress")
+                        if (!org.avmedia.gshockGoogleSync.session.WatchList.admits(normalizedAddress)) {
+                            // The watch list is open for a pairing or another watch: this one waits.
+                            Timber.i("Watch list open: $normalizedAddress does not connect now")
+                        } else {
+                            // Fork policy: an always-connected watch (DW-H5600) is always admitted, so the phone-side
+                            // alarm schedule keeps working; no "Allow connection" switch, no background read that
+                            // disconnects it.
+                            coordinatorScope.launch { connectWithRetries(normalizedAddress, background = false) }
                         }
                     }
                 },
@@ -82,17 +70,93 @@ class CompanionDeviceCoordinator @Inject constructor(
         )
     }
 
+    /** Connects [address] now (a watch chosen from the watch list), retrying while it advertises. */
+    fun connectNow(address: String) {
+        coordinatorScope.launch { connectWithRetries(address.uppercase(), background = false) }
+    }
+
+    private suspend fun connectWithRetries(normalizedAddress: String, background: Boolean) {
+        if (!connecting.add(normalizedAddress)) {
+            Timber.i("Already connecting to $normalizedAddress")
+            return
+        }
+        try {
+            attemptConnection(normalizedAddress, background)
+        } finally {
+            connecting.remove(normalizedAddress)
+            if (background) BackgroundConnection.active = false
+        }
+    }
+
+    private suspend fun attemptConnection(normalizedAddress: String, background: Boolean) {
+        // Our own gate is gone: an always-connected watch is always admitted. A background window only marks the read.
+        Timber.i("Stopping foreground BLE discovery before connecting to $normalizedAddress")
+        repository.stopScan()
+        // Only this watch counts. Any other connected watch must not block this one.
+        if (repository.isConnectedTo(normalizedAddress)) {
+            Timber.i("Device already connected. Skipping wait.")
+            return
+        }
+
+        if (background) {
+            BackgroundConnection.active = true
+            backgroundHealthRead.noteAttempt(normalizedAddress)
+        }
+
+        // Like the official app: while the watch is advertising, retry quickly. A refused
+        // attempt fails within about 0.1 s, so a short interval is enough.
+        val windowEnd = System.currentTimeMillis() + CONNECTION_WINDOW_MS
+        var attempt = 0
+        while (System.currentTimeMillis() < windowEnd && !repository.isConnectedTo(normalizedAddress)) {
+            if (!org.avmedia.gshockGoogleSync.session.WatchList.admits(normalizedAddress)) {
+                Timber.i("Watch list open: stopping the attempts for $normalizedAddress")
+                break
+            }
+            attempt++
+            try {
+                Timber.i("$normalizedAddress connection attempt $attempt")
+                repository.waitForConnection(normalizedAddress)
+                if (background) {
+                    // A background read: it reads the LifeLog and lets the watch go. It is not the watch the screen shows.
+                    try {
+                        backgroundHealthRead.readAndDisconnect(normalizedAddress)
+                    } finally {
+                        BackgroundConnection.active = false
+                    }
+                    return
+                }
+                // The watch that just connected is the one the screen shows after it disconnects.
+                LocalDataStorage.put(context, "LastDeviceName", org.avmedia.gshockapi.WatchInfo.name)
+                // The keep-alive holds the watch; LifeLog is read on-demand on the Health Screen.
+                BackgroundConnection.active = false
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w("Attempt $attempt refused for $normalizedAddress: ${error.message}")
+                repository.disconnect()
+                delay(CONNECTION_RETRY_DELAY_MS)
+            }
+        }
+        BackgroundConnection.active = false
+        Timber.i("Advertising window closed without a connection for $normalizedAddress")
+    }
+
     suspend fun init() {
-        cleanupLocalStorage()
+        ensureLocalStorageCleaned()
         syncAssociations()
     }
 
-    private suspend fun cleanupLocalStorage() {
-        val repositoryAssociations = repository.getAssociations(context)
-        val localAddresses = LocalDataStorage.getDeviceAddresses(context)
-        localAddresses.filter { it !in repositoryAssociations }.forEach { address ->
-            Timber.i("Cleaning up orphaned local association: $address")
-            LocalDataStorage.removeDeviceAddress(context, address)
+    suspend fun ensureLocalStorageCleaned() {
+        localStorageCleanupMutex.withLock {
+            val repositoryAssociations = repository.getAssociations(context)
+                .mapTo(mutableSetOf(), ::normalizedBluetoothAddress)
+            val localAddresses = LocalDataStorage.getDeviceAddresses(context)
+            localAddresses.filter { normalizedBluetoothAddress(it) !in repositoryAssociations }
+                .forEach { address ->
+                    Timber.i("Cleaning up orphaned local association: $address")
+                    LocalDataStorage.removeDeviceAddress(context, address)
+                }
         }
     }
 
@@ -233,6 +297,9 @@ class CompanionDeviceCoordinator @Inject constructor(
         const val CONNECTION_RETRY_DELAY_MS = 200L
     }
 }
+
+private fun normalizedBluetoothAddress(address: String): String =
+    address.uppercase().filter(Char::isLetterOrDigit)
 
 object CompanionDeviceEventGate {
     private const val DEDUP_WINDOW_MS = 5_000L

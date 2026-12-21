@@ -1,7 +1,6 @@
 package org.avmedia.gshockGoogleSync.ui.others
 
 import android.annotation.SuppressLint
-import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothDevice
 import android.content.Context
@@ -17,10 +16,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.avmedia.gshockGoogleSync.GShockApplication
 import org.avmedia.gshockGoogleSync.R
-import org.avmedia.gshockGoogleSync.data.repository.GShockRepository
+import org.avmedia.gshockGoogleSync.di.GShockRepository
 import org.avmedia.gshockGoogleSync.pairing.CompanionDeviceCoordinator
 import org.avmedia.gshockGoogleSync.session.SessionManager
 import org.avmedia.gshockGoogleSync.utils.LocalDataStorage
@@ -33,6 +32,7 @@ class PreConnectionViewModel
 constructor(
     private val api: GShockRepository,
     private val sessionManager: SessionManager,
+    private val companionDeviceCoordinator: CompanionDeviceCoordinator,
     @param:ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
@@ -50,9 +50,16 @@ constructor(
     private val _triggerPairing = MutableStateFlow(false)
     val triggerPairing: StateFlow<Boolean> = _triggerPairing
 
-    data class DeviceItem(val name: String, val address: String, val isLastUsed: Boolean)
+    data class DeviceItem(
+        val name: String,
+        val address: String,
+        val isLastUsed: Boolean = false,
+        val isAlwaysConnected: Boolean = false,
+        val allowConnection: Boolean = false,
+    )
 
-    @Inject lateinit var companionDeviceCoordinator: CompanionDeviceCoordinator
+    /** Watches the person removed in this run: they stay out of the list even if the system still reports them for a moment. */
+    private val removedAddresses: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
     private val _pairedDevices = MutableStateFlow<List<DeviceItem>>(emptyList())
     val pairedDevices: StateFlow<List<DeviceItem>> = _pairedDevices
@@ -65,6 +72,11 @@ constructor(
             val savedName = LocalDataStorage.get(appContext, KEY_LAST_DEVICE_NAME, noWatchString) ?: noWatchString
             _watchName.value = savedName
             loadPairedDevices()
+        }
+        viewModelScope.launch {
+            org.avmedia.gshockGoogleSync.session.AlwaysConnectedAllow.enabledAddresses.collect {
+                loadPairedDevices()
+            }
         }
         observeConnectedWatch()
     }
@@ -80,7 +92,7 @@ constructor(
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { name ->
-                    if (name.isNotBlank()) _watchName.value = name
+                    if (name.isNotBlank() && !org.avmedia.gshockGoogleSync.session.BackgroundConnection.active) _watchName.value = name
                 }
         }
         viewModelScope.launch {
@@ -89,13 +101,30 @@ constructor(
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { address ->
-                    if (address.isNotBlank()) {
+                    // A background read does not move the red arrow: the last connected watch is the one the person used.
+                    if (address.isNotBlank() && !org.avmedia.gshockGoogleSync.session.BackgroundConnection.active) {
                         LocalDataStorage.put(appContext, KEY_LAST_DEVICE_ADDRESS, address)
                         loadPairedDevices()
                     }
                 }
         }
     }
+
+    /**
+     * The switch on a watch that tries to connect all the time: on allows it to connect (and connects it now), and the
+     * session turns it off again when that connection ends. Off withdraws the permission.
+     */
+    fun toggleAllowConnection(address: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val sanitized = org.avmedia.gshockGoogleSync.utils.Utils.sanitizeMacAddress(address)
+            org.avmedia.gshockGoogleSync.session.AlwaysConnectedAllow.setEnabled(sanitized, enabled)
+            if (enabled) {
+                companionDeviceCoordinator.connectNow(sanitized)
+            }
+            loadPairedDevices()
+        }
+    }
+
 
     fun hidePreparing() {
         _showPreparing.value = false
@@ -138,23 +167,31 @@ constructor(
     }
 
     fun loadPairedDevices() {
-        val associations = api.getAssociationsWithNames(appContext)
-        val lastAddress = LocalDataStorage.get(appContext, KEY_LAST_DEVICE_ADDRESS, "")
+        viewModelScope.launch {
+            companionDeviceCoordinator.ensureLocalStorageCleaned()
+            val associations = api.getAssociationsWithNames(appContext)
+            val lastAddress = LocalDataStorage.get(appContext, KEY_LAST_DEVICE_ADDRESS, "")
 
-        val associationsByAddress = associations.associateBy { it.address.uppercase() }
-        val allAddresses = (associations.map { it.address } + LocalDataStorage.getDeviceAddresses(appContext))
-            .distinctBy { it.uppercase() }
+            val associationsByAddress = associations.associateBy { it.address.uppercase() }
+            val allAddresses = (associations.map { it.address } + LocalDataStorage.getDeviceAddresses(appContext))
+                .distinctBy { it.uppercase() }
+                .filter { normalizedAddress(it) !in removedAddresses }
 
-        val items = allAddresses.map { address ->
-            val association = associationsByAddress[address.uppercase()]
-            val isLastUsed = address.equals(lastAddress, ignoreCase = true)
-            val name = association?.name?.takeIf { it.isNotBlank() }
-                ?: LocalDataStorage.getDeviceName(appContext, address)
-                ?: noWatchString
-            DeviceItem(name, address, isLastUsed)
+            val items = allAddresses.map { address ->
+                val association = associationsByAddress[address.uppercase()]
+                val isLastUsed = address.equals(lastAddress, ignoreCase = true)
+                val name = association?.name?.takeIf { it.isNotBlank() }
+                    ?: LocalDataStorage.getDeviceName(appContext, address)
+                    ?: noWatchString
+                val isAlwaysConnected = org.avmedia.gshockapi.WatchInfo.isAlwaysConnected(name)
+                DeviceItem(
+                    name, address, isLastUsed, isAlwaysConnected,
+                    isAlwaysConnected && org.avmedia.gshockGoogleSync.session.AlwaysConnectedAllow.isEnabled(address)
+                )
+            }
+
+            _pairedDevices.value = formatDeviceNames(items)
         }
-
-        _pairedDevices.value = formatDeviceNames(items)
     }
 
     private fun formatDeviceNames(items: List<DeviceItem>): List<DeviceItem> {
@@ -187,6 +224,7 @@ constructor(
     }
 
     fun setDevice(address: String, name: String) {
+        removedAddresses.remove(normalizedAddress(address))
         viewModelScope.launch {
             try {
                 val logDetails: Map<String, String> = mapOf(
@@ -215,21 +253,31 @@ constructor(
         }
     }
 
+    /**
+     * The (-) of a watch: it leaves the list at once and is unpaired. The unpairing removes the system association (which
+     * also drops the bond) and the stored address, in the spelling of the list and the sanitized one: a stored address
+     * that is spelled otherwise would leave the watch in the list.
+     */
     @SuppressLint("MissingPermission")
     fun disassociate(context: Context, address: String) {
+        removedAddresses.add(normalizedAddress(address))
+        _pairedDevices.update { it.without(address) }
+        val sanitized = org.avmedia.gshockGoogleSync.utils.Utils.sanitizeMacAddress(address)
+        org.avmedia.gshockGoogleSync.session.AlwaysConnectedAllow.turnOff(sanitized)
+
         viewModelScope.launch {
             try {
-                // 1. Remove software association via API (clears CDM association)
-                api.disassociate(context, address)
-                LocalDataStorage.removeDeviceAddress(context, address)
+                // 1. Remove the system association (clears the CDM association) and the stored address
+                api.disassociate(context, sanitized)
+                listOf(address, sanitized).distinct().forEach { LocalDataStorage.removeDeviceAddress(context, it) }
 
-                // 2. Handle hardware bond safely (no reflection, version-aware)
+                // 2. The bond goes with the association (no reflection, version-aware)
                 val bluetoothManager = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
                 val adapter = bluetoothManager.adapter
-                val device: BluetoothDevice? = adapter?.getRemoteDevice(address)
+                val device: BluetoothDevice? = adapter?.getRemoteDevice(sanitized)
                 device?.let { btDevice ->
                     if (btDevice.bondState != BluetoothDevice.BOND_NONE) {
-                        Timber.i("Device $address bonded (state: ${btDevice.bondState}). CDM disassociate initiated unbond process.")
+                        Timber.i("Device $sanitized bonded (state: ${btDevice.bondState}). CDM disassociate initiated unbond process.")
                         // CDM disassociate often triggers bond removal automatically via broadcast
                         // Monitor existing ACTION_BOND_STATE_CHANGED receiver for completion
                     }
@@ -237,7 +285,7 @@ constructor(
 
                 // 3. Clear last device if matching
                 val lastAddress = LocalDataStorage.get(context, KEY_LAST_DEVICE_ADDRESS, "")
-                if (address.equals(lastAddress, ignoreCase = true)) {
+                if (lastAddress != null && normalizedAddress(address) == normalizedAddress(lastAddress)) {
                     LocalDataStorage.put(context, KEY_LAST_DEVICE_ADDRESS, "")
                     LocalDataStorage.put(context, KEY_LAST_DEVICE_NAME, noWatchString)
                     _watchName.value = noWatchString
@@ -249,8 +297,7 @@ constructor(
 
                 // Refresh UI and log
                 loadPairedDevices()
-                Timber.i("Device $address removed from app. Bond cleanup via CDM (user may need to forget in Settings if persists).")
-
+                Timber.i("Device $sanitized removed from app. Bond cleanup via CDM (user may need to forget in Settings if persists).")
             } catch (e: Exception) {
                 Timber.e(e, "Failed to disassociate device: $address")
             }
@@ -262,3 +309,10 @@ constructor(
     }
 
 }
+
+/** A Bluetooth address without its spelling: upper case, no separators. */
+internal fun normalizedAddress(address: String): String = address.uppercase().filter { it.isLetterOrDigit() }
+
+/** The list without the watch of [address], whatever the spelling of either. */
+internal fun List<PreConnectionViewModel.DeviceItem>.without(address: String): List<PreConnectionViewModel.DeviceItem> =
+    filterNot { normalizedAddress(it.address) == normalizedAddress(address) }
