@@ -80,8 +80,8 @@ fun AlarmsScreen(alarmViewModel: AlarmViewModel = hiltViewModel()) {
                     .verticalScroll(rememberScrollState())
                     .fillMaxWidth()
             ) {
-                // The H5600 family's smart alarm, as its own card above the alarms.
-                if (smartAlarmShown()) SmartAlarmSection()
+                // Upstream's single smart-alarm card is left out: the fork's alarm list has its own smart alarms
+                // (any number, a per-alarm toggle). Non-H5600 watches never showed it.
                 if (h5600.supported) {
                     org.avmedia.gshockGoogleSync.h5600.H5600AlarmPoolList(h5600Vm)
                 } else {
