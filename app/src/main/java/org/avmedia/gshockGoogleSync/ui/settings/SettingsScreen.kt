@@ -63,8 +63,8 @@ fun SettingsScreen(
                         .fillMaxWidth()
                 ) {
                     SettingsList(onOpenWatchFace, onOpenWatchHealth, onOpenNotifications, onOpenWorkouts, onOpenTide)
-                    // Last: one Plugins row (its own screen lists them), then About.
-                    SettingsBottomLinks(onOpenPlugins = onOpenPlugins, onOpenAbout = onOpenAbout)
+                    // Fork: no Plugins or About rows (Health Connect has its own card above).
+                    // SettingsBottomLinks(onOpenPlugins = onOpenPlugins, onOpenAbout = onOpenAbout)
                 }
                 // "Send to watch" removed: each change is applied right away (SettingsViewModel.scheduleApply).
             }
@@ -87,11 +87,11 @@ fun SettingsList(
         WatchInfoH5600Features.registry.let { h5600 ->
             WatchHealthLinks(
                 onOpenWatchFace, onOpenWatchHealth, onOpenNotifications, onOpenWorkouts, onOpenTide,
-                showWatchFace = h5600.isAvailable(H5600Feature.WATCH_FACE),
-                showTide = h5600.isAvailable(H5600Feature.TIDE),
+                showWatchFace = false, // fork: the face is set by the Custom tab (sun / steps switch)
+                showTide = false,
                 showWatchHealth = h5600.isAvailable(H5600Feature.WATCH_HEALTH_SETTINGS),
                 showNotifications = h5600.isAvailable(H5600Feature.NOTIFICATION_SETTINGS),
-                showWorkouts = h5600.isAvailable(H5600Feature.WORKOUT_SETTINGS),
+                showWorkouts = false, // fork: no activity settings
             )
         }
         // DW-H5600 card moved to its own "Custom" tab.

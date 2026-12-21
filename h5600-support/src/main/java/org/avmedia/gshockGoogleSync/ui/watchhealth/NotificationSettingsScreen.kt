@@ -66,6 +66,8 @@ fun NotificationSettingsContent(
             if (s != null && (soundCustom || vibrationCustom)) {
                 AppText(text = "Custom: choose per event", fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 NotificationSoundCodec.EVENTS.forEachIndexed { event, name ->
+                    // Fork: the DW-H5600 has no GPS or barometer, and the MS alert is not understood: not shown.
+                    if (name == "Barometer" || name == "GPS fix" || name.startsWith("MS alert")) return@forEachIndexed
                     EventRow(
                         name = name,
                         sound = if (soundCustom) s.soundOn(event) else null,
