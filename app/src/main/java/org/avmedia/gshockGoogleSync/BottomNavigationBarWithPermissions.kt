@@ -72,7 +72,7 @@ fun BottomNavigationBarWithPermissions(
     LaunchedEffect(currentDestination?.route) {
         currentDestination?.route?.let { LastTab.set(tabContext, it) }
     }
-    TimeTabBack(currentDestination?.route, onOpenWatchList)
+    // Fork: no watch list on Back from the Time tab (it has no visible way out); Back leaves the app.
     // A plugin's screen opened from Settings > Plugins comes back to Settings.
     val openPluginFromSettings = { id: String -> MainTabReturn.set(Screens.Settings.route); onOpenPlugin(id) }
     // A plugin turned on from any switch (Settings > Plugins, the Actions tab) that asks for its screen: it opens, and
